@@ -78,11 +78,13 @@ def _split(
     num_new_tokens: int,
     use_eagle: bool = True,
     partial_hit: bool = False,
+    connector: object | None = None,
 ) -> int:
     """Call the real `Scheduler._mamba_block_aligned_split` on a stub self."""
     stub = SimpleNamespace(
         cache_config=SimpleNamespace(block_size=MAMBA_BLOCK_SIZE),
         use_eagle=use_eagle,
+        connector=connector,
         max_num_scheduled_tokens=16384,
         scheduler_config=SimpleNamespace(long_prefill_token_threshold=0),
         # `prefix_match_unit` finer than the block size (#46384).
@@ -90,6 +92,15 @@ def _split(
         hash_block_size=ATTN_BLOCK_SIZE,
     )
     return Scheduler._mamba_block_aligned_split(stub, request, num_new_tokens)
+
+
+def test_connector_mtp_stops_at_storable_mamba_boundary() -> None:
+    """An external cache must observe the real state at each full boundary."""
+    (request,) = create_requests(1, num_tokens=3602, block_size=ATTN_BLOCK_SIZE)
+    request.num_computed_tokens = MAMBA_BLOCK_SIZE
+
+    assert _split(request, 2002, use_eagle=True) == 2002
+    assert _split(request, 2002, use_eagle=True, connector=object()) == MAMBA_BLOCK_SIZE
 
 
 def _run_chunked_prefill(
