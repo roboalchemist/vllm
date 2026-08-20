@@ -391,11 +391,12 @@ class Scheduler(SchedulerInterface):
             return num_new_tokens
 
         block_size = self.cache_config.block_size
-        # The last block-aligned position whose state can be cached. With
-        # Eagle, FullAttn prunes the last matching block, so back off one
-        # block to avoid a Mamba cache miss.
+        # The last block-aligned position whose state can be cached. Without an
+        # external connector, Eagle prunes the final FullAttn match, so back off
+        # one block. A connector can persist each complete Mamba boundary and
+        # must materialize its real recurrent state before storing that chunk.
         last_cache_position = request.num_tokens - request.num_tokens % block_size
-        if self.use_eagle:
+        if self.use_eagle and self.connector is None:
             last_cache_position = max(last_cache_position - block_size, 0)
 
         end = start + num_new_tokens
